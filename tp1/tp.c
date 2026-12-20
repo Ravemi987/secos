@@ -39,14 +39,14 @@ void print_gdt_content(gdt_reg_t gdtr_ptr) {
 
 void tp() {
     gdt_reg_t gdtr_ptr;
-    __asm__ volatile("sgdt %0" : "=m" (gdtr_ptr));
+    get_gdtr(gdtr_ptr); //__asm__ volatile("sgdt %0" : "=m" (gdtr_ptr));
     print_gdt_content(gdtr_ptr);
 
     /* ----------- */
 
     /*
     Un descripteur fait 8 octets
-    index = selecteur / 8 = sel << 3
+    index = selecteur / 8 = sel >> 3
 
     15                                    3   2   1  0
     +-------------------------------------+---+------+
@@ -67,7 +67,12 @@ void tp() {
     debug("FS : 0x%04x -> Index GDT : %d (RPL: %d)\n", fs_val, fs_val >> 3, fs_val & 0x3);
     debug("GS : 0x%04x -> Index GDT : %d (RPL: %d)\n", gs_val, gs_val >> 3, gs_val & 0x3);
 
-    // On constate qu'à part cs qui a l'index 1, ils sont tous à l'index 2 dans la GDT
+    /* 
+    On constate qu'à part cs qui a l'index 1, ils sont tous à l'index 2 dans la GDT.
+    C'est la configuration minimale de la GDT pour le modèle flat complet. Un descripteur avec droits RX pour exécuter des instructions,
+    et un descripteur avec des droits RW pour pouvoir lire et écrire.
+    Si on gère deux niveaux de privilèges (Ring 0 et Ring 3), on double ces descripteurs.
+    */
 
     /* ----------- */
 
@@ -136,7 +141,7 @@ void tp() {
             .base_3 = 0,
             .type = 0xA,  // Executable=0, Conforming=0, Readable=1, Accessed=0
             .s = 1,
-            .dpl = 3,
+            .dpl = 3,     // DPL à 3
             .p = 1,
             .avl = 0,
             .l = 0,
@@ -153,7 +158,7 @@ void tp() {
             .base_3 = 0,
             .type = 0x2,  // Executable=0, Conforming=0, Readable=1, Accessed=0
             .s = 1,
-            .dpl = 3,
+            .dpl = 3,     // DPL à 3
             .p = 1,
             .avl = 0,
             .l = 0,
@@ -171,13 +176,13 @@ void tp() {
     set_gdtr(new_gdtr);
 
     // Mise à jour des segments
-    // Index : (2 << 3) | RPL = (2 << 3) | 0 = 0x10
+    // Index 2, TI = 0, RPL = 0 -> Index (2 << 3) | TI (0) | RPL (0) = 0x10 (car 2 << 3 = 2 * 8 = 16 = 0x10)
     set_ds(0x10);
     set_ss(0x10);
     set_es(0x10);
     set_fs(0x10);
     set_gs(0x10);
-    // cs : 1 << 3 = 0x08
+    // Index 1, TI = 0, RPL = 0 -> 1 << 3 = 0x08
     set_cs(0x08);
 
     print_gdt_content(new_gdtr);
@@ -193,27 +198,38 @@ void tp() {
     set_es(0x18);
 
     /* 
-    Il n'y a pas de faute mémoire car le noyau n'a pas configuré les tables
+    Q10 : Il n'y a pas de faute mémoire car le noyau n'a pas configuré les tables
     de page en marquant la première page comme non mappée / interdite.
     La pagination n'est pas activée.
     */
     _memcpy8(dst, src, 32);
 
-    // Crash car la limite dépasse les 32 octets du segment
-    //_memcpy8(dst, src, 64);
+    // Q11 :  Crash car la limite dépasse les 32 octets du segment
+    // _memcpy8(dst, src, 64);
 
     /* ----------- */
 
-    // Index : (5 << 3) | 3 = 0x2B
+    // Index=5, TI=0, RPL=3 -> (5 << 3) | 3 = 0x2B
     set_ds(0x2B);
     set_es(0x2B);
     set_fs(0x2B);
     set_gs(0x2B);
     set_ss(0x2B);
 
+    /*
+    Pas d'erreur lors du chargement de DS, ES, FS, GS car le CPU vérifie max(CPL, RPL) <= DPL.
+    Or ici, CPL=0 et RPL=3 donc max(0,3) <= 3, OK.
+    Lors du chargement de SS, le CPU déclenche une #GP car il pour le segment de pile le CPU vérifie RPL=CPL et DPL=CPL.
+    Les deux conditions échouent.
+    */
+
     fptr32_t target;
     target.offset = (offset_t)userland;
-    target.segment = (4 << 3) | 3; // Index Q12 avec RPL = 3
+    target.segment = (4 << 3) | 3; // Index Q12 (4) avec RPL = 3
+
+    /*
+    Le farjump échoue aussi car pour un saut vers un segment non-conforme, le noyau vérifie CPL = DPL et RPL <= CPL
+    */
 
     farjump(target);
 }

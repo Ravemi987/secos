@@ -102,7 +102,7 @@ typedef struct interrupt_descriptor_table_register
 #define build_int_desc(_dsc_, _cs_, _isr_)                              \
    ({                                                                   \
       raw32_t addr = {.raw = _isr_};                                    \
-      (_dsc_)->raw      = addr.wlow;                                    \
+      (_dsc_)->offset_1      = addr.wlow;                               \
       (_dsc_)->selector = _cs_;                                         \
       (_dsc_)->type     = SEG_DESC_SYS_INTR_GATE_32;                    \
       (_dsc_)->offset_2 = addr.whigh;                                   \

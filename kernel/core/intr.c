@@ -5,7 +5,6 @@
 
 extern info_t *info;
 extern void idt_trampoline();
-extern void bp_handler();
 static int_desc_t IDT[IDT_NR_DESC];
 
 void intr_init()
@@ -19,8 +18,6 @@ void intr_init()
    /* re-use default grub GDT code descriptor */
    for(i=0 ; i<IDT_NR_DESC ; i++, isr += IDT_ISR_ALGN)
       build_int_desc(&IDT[i], gdt_krn_seg_sel(1), isr);
-
-   build_int_desc(&IDT[3], gdt_krn_seg_sel(1), (offset_t)bp_handler);
 
    idtr.desc  = IDT;
    idtr.limit = sizeof(IDT) - 1;

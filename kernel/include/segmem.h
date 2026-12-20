@@ -90,13 +90,13 @@ typedef union segment_descriptor
       uint64_t    base_1:16;     /* bits 00-15 of the base address */
       uint64_t    base_2:8;      /* bits 16-23 of the base address */
       uint64_t    type:4;        /* segment type */
-      uint64_t    s:1;           /* descriptor type */
+      uint64_t    s:1;           /* descriptor type (1 -> code/data, 0 -> tss, ldt) */
       uint64_t    dpl:2;         /* descriptor privilege level */
       uint64_t    p:1;           /* segment present flag */
       uint64_t    limit_2:4;     /* bits 16-19 of the segment limit */
       uint64_t    avl:1;         /* available for fun and profit */
-      uint64_t    l:1;           /* longmode */
-      uint64_t    d:1;           /* default length, depend on seg type */
+      uint64_t    l:1;           /* longmode (1 -> 64 bits, 0 -> 32 bits) */
+      uint64_t    d:1;           /* default length, depend on seg type (taille des opérations : 1 -> 32 bits, 0 -> 16 bits) */
       uint64_t    g:1;           /* granularity */
       uint64_t    base_3:8;      /* bits 24-31 of the base address */
 
