@@ -62,5 +62,10 @@ void tp() {
 
 	EIP est correctement restauré à la fin de bp_handler mais CS et EFLAGS restent sur la pile,
 	le retour de bp_trigger est corrompu.
+
+	Problèmes du C:
+	- Prologue/épilogue incompatible avec le matériel
+	- Absence de sauvegarde complète du contexte
+	- Empilement code d'erreur ou non (et alignement de la pile)
 	*/
 }
