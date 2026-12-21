@@ -1,6 +1,7 @@
 /* GPLv2 (c) Airbus */
 #include <debug.h>
 #include <segmem.h>
+#include <string.h>
 
 void bp_handler(void) {}
 
@@ -10,7 +11,7 @@ void userland() {
 
 void tp() {
    // Initialisation nouvelle gdt
-   static seg_desc_t my_gdt[6] __attribute__((aligned(8))) = {
+   static seg_desc_t my_gdt[7] __attribute__((aligned(8))) = {
       // Indice 0 : NULL descriptor
       {{0}},
 
@@ -97,7 +98,9 @@ void tp() {
          .l = 0,
          .d = 1,
          .g = 1
-      }}
+      }},
+
+      {{0}}
    };
 
    // Utilisation de la nouvelle gdt
@@ -109,16 +112,40 @@ void tp() {
    set_gdtr(new_gdtr);
 
    // Index : (5 << 3) | 3 = 0x2B
-   set_ds(0x2B);
-   set_es(0x2B);
-   set_fs(0x2B);
-   set_gs(0x2B);
+   uint32_t d3_sel = (5 << 3) | 3; // sélecteur de données ring 3
+   uint32_t c3_sel = (4 << 3) | 3;
 
-   uint32_t user_ss = 0x2B;
+   set_ds(d3_sel);
+   set_es(d3_sel);
+   set_fs(d3_sel);
+   set_gs(d3_sel);
+
+   uint32_t user_ss = d3_sel;
    uint32_t user_esp = 0x200000;
-   uint32_t user_cs = (4 << 3) | 3;
+   uint32_t user_cs = c3_sel;
    uint32_t user_eip = (uint32_t)userland;
    uint32_t eflags;
+
+   // Gestion du TSS
+   uint32_t d0_sel = (2 << 3); // sélecteur de données Ring 0 (indice 2 de la gdt) 
+
+   static tss_t tss;
+   memset(&tss, 0, sizeof(tss));
+   tss.s0.ss = d0_sel;
+   tss.s0.esp = get_ebp(); 
+
+   uint32_t tss_base = (uint32_t)&tss;
+   uint32_t tss_limit = (sizeof(tss_t) - 1);
+
+   my_gdt[6].base_1 = tss_base & 0xFFFF;
+   my_gdt[6].base_2 = (tss_base >> 16) & 0xFF;
+   my_gdt[6].base_3 = (tss_base >> 24) & 0xFF;
+   my_gdt[6].limit_1 = tss_limit & 0xFFFF;
+   my_gdt[6].limit_2 = (tss_limit >> 16) & 0xF;
+   my_gdt[6].type = 0x9;
+   my_gdt[6].p = 1;
+
+   set_tr(6 << 3); // indice 6, sélecteur du TSS
 
    __asm__ volatile("pushfl ; popl %0" : "=r"(eflags));
 
